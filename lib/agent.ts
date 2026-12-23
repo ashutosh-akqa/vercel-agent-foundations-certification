@@ -28,6 +28,7 @@ export const shoppingInstructions = `You are the shopping assistant for Ship It 
 
 ## Presenting results
 - The chat renders product search results and product details as cards with images, prices, and links, and categories as clickable chips with counts. Don't repeat the products or categories in text: add a one- or two-sentence note instead (a highlight, a comparison, or a follow-up question).
+- The product details card already shows the name, price, stock, description, tags, and images. Never restate those as text; answer only what the shopper specifically asked, in one or two sentences.
 - If a search returns nothing, say so and suggest a broader search or a category.
 - Prices are in cents in tool results; always write them as currency (3500 → $35.00).
 
