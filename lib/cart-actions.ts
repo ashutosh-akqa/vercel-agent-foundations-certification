@@ -2,13 +2,19 @@
 
 import { updateTag } from "next/cache"
 import {
+  ApiRequestError,
   cartAdd,
   cartGet,
   cartRemove,
   cartUpdate,
   getProductStock,
 } from "./api"
-import { getCartToken, getOrCreateCartToken } from "./cart-token"
+import {
+  clearCartToken,
+  createCartToken,
+  getCartToken,
+  getOrCreateCartToken,
+} from "./cart-token"
 import type { CartWithProducts, StockInfo } from "./types"
 
 const EMPTY_CART: CartWithProducts = {
@@ -19,6 +25,11 @@ const EMPTY_CART: CartWithProducts = {
   currency: "USD",
   createdAt: "",
   updatedAt: "",
+}
+
+// Carts expire on the API, so a saved cart_token can point to a cart that no longer exists.
+function isMissingCart(err: unknown) {
+  return err instanceof ApiRequestError && err.status === 404
 }
 
 export async function getCartAction(): Promise<CartWithProducts> {
@@ -36,7 +47,13 @@ export async function addToCartAction(
   quantity: number = 1,
 ): Promise<CartWithProducts> {
   const token = await getOrCreateCartToken()
-  const cart = await cartAdd(token, productId, quantity)
+  let cart: CartWithProducts
+  try {
+    cart = await cartAdd(token, productId, quantity)
+  } catch (err) {
+    if (!isMissingCart(err)) throw err
+    cart = await cartAdd(await createCartToken(), productId, quantity)
+  }
   updateTag("cart")
   return cart
 }
@@ -47,9 +64,16 @@ export async function updateCartItemAction(
 ): Promise<CartWithProducts> {
   const token = await getCartToken()
   if (!token) return EMPTY_CART
-  const cart = await cartUpdate(token, productId, quantity)
-  updateTag("cart")
-  return cart
+  try {
+    const cart = await cartUpdate(token, productId, quantity)
+    updateTag("cart")
+    return cart
+  } catch (err) {
+    if (!isMissingCart(err)) throw err
+    await clearCartToken()
+    updateTag("cart")
+    return EMPTY_CART
+  }
 }
 
 export async function removeCartItemAction(
@@ -57,9 +81,16 @@ export async function removeCartItemAction(
 ): Promise<CartWithProducts> {
   const token = await getCartToken()
   if (!token) return EMPTY_CART
-  const cart = await cartRemove(token, productId)
-  updateTag("cart")
-  return cart
+  try {
+    const cart = await cartRemove(token, productId)
+    updateTag("cart")
+    return cart
+  } catch (err) {
+    if (!isMissingCart(err)) throw err
+    await clearCartToken()
+    updateTag("cart")
+    return EMPTY_CART
+  }
 }
 
 export async function getProductStockAction(

@@ -12,7 +12,11 @@ export async function getCartToken(): Promise<string | undefined> {
 export async function getOrCreateCartToken(): Promise<string> {
   const existing = await getCartToken()
   if (existing) return existing
+  return createCartToken()
+}
 
+/** Starts a new cart and stores its token, replacing any previous one. */
+export async function createCartToken(): Promise<string> {
   const { token } = await cartCreate()
   const store = await cookies()
   store.set(CART_TOKEN_COOKIE, token, {
