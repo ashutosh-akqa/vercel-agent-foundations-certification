@@ -1,5 +1,6 @@
 import { tool } from "ai";
 import { start } from "workflow/api";
+import { HookConflictError } from "workflow/errors";
 import { z } from "zod";
 import {
   getCategories,
@@ -158,7 +159,7 @@ export const getProductDetails = tool({
 });
 
 export const returnOrder = tool({
-  description: `File a return for a shopper's past order. Requires the order ID and the reason for the return. Optionally return only some items by passing their product ids; otherwise every item on the order is returned. The order is checked first: only fulfilled orders can be returned. When it succeeds, the return is filed and processed in the background (customer notification, refund pre-authorization, filing), so tell the shopper it has been filed and that the refund is confirmed after the return is reviewed.`,
+  description: `File a return for a shopper's past order. Requires the order ID and the reason for the return. Optionally return only some items by passing their product ids; otherwise every item on the order is returned. The order is checked first: only fulfilled orders can be returned, and only one return can be filed per order (status "already_filed" gives the existing reference). When it succeeds, the return is filed and processed in the background (customer notification, refund pre-authorization, filing), so tell the shopper it has been filed and that the refund is confirmed after the return is reviewed.`,
   inputSchema: z.object({
     orderId: z
       .string()
@@ -225,7 +226,23 @@ export const returnOrder = tool({
       productId: item.productId,
       quantity: item.quantity,
     }));
-    const run = await start(returnFlow, [{ orderId: order.id, reason, items }]);
+    // One return per order. The token makes `start` idempotent, so a repeat
+    // request (or a retry of this step) gets the existing return instead of a
+    // duplicate. The store API itself accepts duplicate returns.
+    let run;
+    try {
+      run = await start(returnFlow, [{ orderId: order.id, reason, items }], {
+        hook: { token: `return-order:${order.id}`, minRetention: "30d" },
+      });
+    } catch (err) {
+      if (!HookConflictError.is(err)) throw err;
+      return {
+        status: "already_filed",
+        orderId,
+        referenceId: err.conflictingRunId ?? null,
+        error: `A return has already been filed for order ${orderId}, and only one return can be filed per order.`,
+      } as const;
+    }
 
     return {
       status: "filed",

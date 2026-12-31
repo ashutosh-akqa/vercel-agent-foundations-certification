@@ -2,7 +2,11 @@
 
 import Image from "next/image";
 import { CheckCircle2 } from "lucide-react";
-import { ToolError, ToolPending } from "@/components/agent-tool-status";
+import {
+  ToolError,
+  ToolNotice,
+  ToolPending,
+} from "@/components/agent-tool-status";
 import type { ReturnOrderToolInvocation } from "@/lib/agent";
 import { formatPrice } from "@/lib/format";
 
@@ -34,6 +38,19 @@ export function AgentReturnStatus({
 
   if (invocation.state !== "output-available") return null;
   const output = invocation.output;
+
+  if (output.status === "already_filed") {
+    return (
+      <ToolNotice>
+        <p className="font-medium text-foreground">
+          A return is already open for order {output.orderId}
+        </p>
+        {output.referenceId && (
+          <p className="mt-1 break-all text-xs">Reference: {output.referenceId}</p>
+        )}
+      </ToolNotice>
+    );
+  }
 
   if (output.status !== "filed") {
     return (
